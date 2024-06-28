@@ -22,6 +22,8 @@
 
 #include <stdarg.h>
 
+#include "stm32u5xx_hal.h"
+
 /* Include any files you need to get your write_bytes() function */
 /* that does the actual serial output in your system. */
 /*
@@ -36,8 +38,15 @@
  *
  * @return -1 if error, otherwise returns byte count written to UART
  */
-#include <stdio.h>
-#define write_bytes(fd, buf, n) putchar((int)(*(buf)))
+#define write_bytes(fd, buf, n)                                                \
+do {                                                                           \
+    extern UART_HandleTypeDef huart1;                                          \
+    (void) fd;                                                                 \
+    HAL_UART_Transmit(&huart1,                                                 \
+                     (const uint8_t *) buf,                                    \
+                     (uint16_t) n,                                             \
+                     5U);                                                      \
+} while (0)
 
 /***********************************************************************
  * The following functions support gcov_printf and are not meant to be
