@@ -203,7 +203,7 @@ void __gcov_call_constructors(void) {
     while (ctor != &__ctor_end) {
         void (*func)(void);
 
-        func = (void ( *)(void))(*(UINT32 *)ctor);
+        func = (void ( *)(void))(*(u32 *)ctor);
 
         func();
         ctor++;
@@ -262,7 +262,7 @@ void __gcov_exit(void)
 #ifdef GCOV_OPT_USE_MALLOC
         buffer = malloc(bytesNeeded);
 #else
-        if (bytesNeeded > sizeof(gcov_buf)/sizeof(char)) {
+        if (bytesNeeded > sizeof(gcov_buf)) {
             buffer = (gcov_unsigned_t *)NULL;
         } else {
             buffer = gcov_buf;
