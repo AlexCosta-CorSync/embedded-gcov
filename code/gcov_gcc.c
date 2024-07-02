@@ -90,6 +90,7 @@ typedef void (*gcov_merge_fn) (gcov_type *, gcov_unsigned_t);
  * @version: gcov version magic indicating the gcc version used for compilation
  * @next: list head for a singly-linked list
  * @stamp: uniquifying time stamp
+ * @checksum: unique object checksum
  * @filename: name of the associated gcov data file
  * @merge: merge functions (null for unused counter type)
  * @n_functions: number of instrumented functions
@@ -103,6 +104,10 @@ struct gcov_info {
 	gcov_unsigned_t version;
 	struct gcov_info *next;
 	gcov_unsigned_t stamp;
+	/* Since GCC 12.1 a checksum field is added. */
+#if (__GNUC__ >= 12)
+	gcov_unsigned_t checksum;
+#endif /* (__GNUC__ >= 12) */
 	const char *filename;
 	gcov_merge_fn merge[GCOV_COUNTERS];
 	unsigned n_functions;
@@ -146,37 +151,6 @@ static size_t store_gcov_unsigned(gcov_unsigned_t *buffer, size_t off, gcov_unsi
 
 	/* return count of buffer data type units */
 	return sizeof(*data)/sizeof(*buffer);
-}
-
-/**
- * store_gcov_tag_length - 32 bit tag and 32 bit length in gcov format to buffer
- * @buffer: target buffer or NULL
- * @off: offset into the buffer
- * @tag: tag value to be stored
- * @length: length value to be stored
- *
- * Number format defined by gcc: numbers are recorded in the 32 bit
- * unsigned binary form of the endianness of the machine generating the
- * file. 64 bit numbers are stored as two 32 bit numbers, the low part
- * first. Returns the number of bytes stored. If @buffer is %NULL, doesn't store
- * anything.
- */
-/* Slightly like gcc/gcov-io.c function gcov_write_tag_length() (1-word tag and 1-word length) */
-/* or gcov_write_tag() (1-word tag and implied 1-word "length = 0") */
-/* Need buffer to be 32-bit-aligned for type-safe internal usage */
-static size_t store_gcov_tag_length(gcov_unsigned_t *buffer, size_t off, gcov_unsigned_t tag, gcov_unsigned_t length)
-{
-	gcov_unsigned_t *data;
-
-	if (buffer) {
-		data = buffer + off;
-
-		data[0] = tag;
-		data[1] = length;
-	}
-
-	/* return count of buffer data type units */
-	return sizeof(*data)/sizeof(*buffer) * 2;
 }
 
 /**
@@ -227,8 +201,14 @@ size_t gcov_convert_to_gcda(gcov_unsigned_t *buffer, struct gcov_info *gi_ptr)
 	size_t pos = 0; /* offset in buffer, in buffer data type units */
 
 	/* File header. */
-	pos += store_gcov_tag_length(buffer, pos, GCOV_DATA_MAGIC, gi_ptr->version);
+	pos += store_gcov_unsigned(buffer, pos, GCOV_DATA_MAGIC);
+	pos += store_gcov_unsigned(buffer, pos, gi_ptr->version);
 	pos += store_gcov_unsigned(buffer, pos, gi_ptr->stamp);
+
+#if (__GNUC__ >= 12)
+	/* Use zero as checksum of the compilation unit. */
+	pos += store_gcov_unsigned(buffer, pos, 0);
+#endif
 
 	/* Write execution counts for each function.  */
 	for (fi_idx = 0; fi_idx < gi_ptr->n_functions; fi_idx++) {
@@ -241,8 +221,8 @@ size_t gcov_convert_to_gcda(gcov_unsigned_t *buffer, struct gcov_info *gi_ptr)
 #endif // GCOV_OPT_RESET_WATCHDOG
 
 		/* Function record. */
-		pos += store_gcov_tag_length(buffer, pos, GCOV_TAG_FUNCTION, GCOV_TAG_FUNCTION_LENGTH);
-
+		pos += store_gcov_unsigned(buffer, pos, GCOV_TAG_FUNCTION);
+		pos += store_gcov_unsigned(buffer, pos, GCOV_TAG_FUNCTION_LENGTH * GCOV_UNIT_SIZE);
 		pos += store_gcov_unsigned(buffer, pos, fi_ptr->ident);
 		pos += store_gcov_unsigned(buffer, pos, fi_ptr->lineno_checksum);
 		pos += store_gcov_unsigned(buffer, pos, fi_ptr->cfg_checksum);
@@ -256,13 +236,11 @@ size_t gcov_convert_to_gcda(gcov_unsigned_t *buffer, struct gcov_info *gi_ptr)
 			}
 
 			/* Counter record. */
-			pos += store_gcov_tag_length(buffer, pos,
-					      GCOV_TAG_FOR_COUNTER(ct_idx),
-					      GCOV_TAG_COUNTER_LENGTH(ci_ptr->num));
+			pos += store_gcov_unsigned(buffer, pos, GCOV_TAG_FOR_COUNTER(ct_idx));
+			pos += store_gcov_unsigned(buffer, pos, ci_ptr->num * 2 * GCOV_UNIT_SIZE);
 
 			for (cv_idx = 0; cv_idx < ci_ptr->num; cv_idx++) {
-				pos += store_gcov_counter(buffer, pos,
-						      ci_ptr->values[cv_idx]);
+				pos += store_gcov_counter(buffer, pos, ci_ptr->values[cv_idx]);
 			}
 			ci_ptr++;
 		}

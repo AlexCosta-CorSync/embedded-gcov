@@ -61,12 +61,16 @@
 /* Compare to gcc/gcov-counter.def and gcc/gcov-io.h */
 /* GCC has changed this back and forth over time, do not know exact GCC versions */
 /* This has been used with GCC 7.5.0 and GCC 11.1.0 */
-#if (__GNUC__ >= 10)
-#define GCOV_COUNTERS			8
-#elif (__GNUC__ >= 5) || (__GNUC__ == 4 && __GNUC_MINOR__ >= 9)
-#define GCOV_COUNTERS			9
+#if (__GNUC__ >= 14)
+#define GCOV_COUNTERS           9
+#elif (__GNUC__ >= 10)
+#define GCOV_COUNTERS           8
+#elif (__GNUC__ >= 7)
+#define GCOV_COUNTERS           9
+#elif (__GNUC__ > 5) || (__GNUC__ == 5 && __GNUC_MINOR__ >= 1)
+#define GCOV_COUNTERS           10
 #else
-#define GCOV_COUNTERS			8
+#define GCOV_COUNTERS           9
 #endif
 
 /* Compare to gcc/gcov-io.h */
@@ -85,6 +89,13 @@
 #define GCOV_TAG_COUNTER_BASE	((gcov_unsigned_t) 0x01a10000)
 #define GCOV_TAG_COUNTER_LENGTH(NUM) ((NUM) * 2)
 #define GCOV_TAG_FOR_COUNTER(count) (GCOV_TAG_COUNTER_BASE + ((gcov_unsigned_t) (count) << 17))
+
+/* Since GCC 12.1 sizes are in BYTES and not in WORDS (4B). */
+#if (__GNUC__ >= 12)
+#define GCOV_UNIT_SIZE              4
+#else
+#define GCOV_UNIT_SIZE              1
+#endif
 
 /* Interface to access gcov_info data  */
 /* Our own creation */
