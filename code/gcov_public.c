@@ -96,6 +96,8 @@ static gcov_unsigned_t gcov_GcovIndex = 0;
 gcov_unsigned_t gcov_buf[8192];
 #endif // not GCOV_OPT_USE_MALLOC
 
+u32 gcov_RamUsage = 0UL;
+
 /* ----------------------------------------------------------- */
 /*
  * __gcov_init is called by gcc-generated constructor code for each
@@ -139,6 +141,16 @@ void __gcov_init(struct gcov_info *info)
 #else
         return;
 #endif // GCOV_OPT_USE_STDLIB
+    }
+
+    // Calculate the space used by "gcov_GcovInfo"
+    gcov_RamUsage += sizeof(struct gcov_info);
+    // Calculate the space used by the functions covered
+    gcov_RamUsage += sizeof(struct gcov_fn_info) * info->n_functions;
+    // Calculate the counters used by the functions covered
+    for (unsigned idx = 0U; idx < info->n_functions; ++idx)
+    {
+        gcov_RamUsage += sizeof(gcov_type *) * info->functions[idx]->ctrs[0].num;
     }
 
     newHead->info = info;
@@ -236,6 +248,10 @@ void __gcov_exit(void)
 
 #ifdef GCOV_OPT_PRINT_STATUS
     GCOV_PRINT_STR("gcov_exit"); GCOV_PRINT_STR("\n");
+
+    GCOV_PRINT_STR("RAM usage: ");
+    GCOV_PRINT_NUM(gcov_RamUsage);
+    GCOV_PRINT_STR(" bytes\n");
 #endif // GCOV_OPT_PRINT_STATUS
 
 #ifdef GCOV_OPT_OUTPUT_BINARY_FILE
